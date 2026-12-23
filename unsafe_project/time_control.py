@@ -33,9 +33,9 @@ def classify_time_control(initial_minutes: int, increment_seconds: int) -> str:
     _validate_control(initial_minutes, increment_seconds)
     if initial_minutes <= 2:
         return "Bullet"
-    if initial_minutes <= 10:
+    if initial_minutes <= 5:
         return "Blitz"
-    if initial_minutes <= 60:
+    if initial_minutes <= 30:
         return "Rapid"
     return "Classical"
 
