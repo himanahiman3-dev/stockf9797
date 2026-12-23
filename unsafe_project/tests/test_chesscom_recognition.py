@@ -16,6 +16,7 @@ from board_recognize import (  # noqa: E402
     load_templates,
     recognize_board_report,
     classify_cell,
+    _white_queen_dark_fallback,
 )
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,6 +117,30 @@ class ChessComRecognitionTests(unittest.TestCase):
         found, problems = recognize_board_report(image, LICHESS_TEMPLATES, "white")
         self.assertIsNotNone(found, problems)
         self.assertEqual(found.board_fen(), expected.board_fen())
+
+
+    def test_white_queen_dark_fallback_accepts_reported_score_but_stays_narrow(self):
+        self.assertTrue(
+            _white_queen_dark_fallback("wq", 55.2, 3.4, DARK_BGR)
+        )
+        self.assertFalse(
+            _white_queen_dark_fallback("wk", 55.2, 3.4, DARK_BGR)
+        )
+        self.assertFalse(
+            _white_queen_dark_fallback("wq", 55.2, 3.4, LIGHT_BGR)
+        )
+
+    def test_all_chesscom_piece_templates_keep_their_identity_on_dark_squares(self):
+        background = np.broadcast_to(DARK_BGR, (64, 64, 3)).astype(np.float32)
+        for piece_name, template in _chesscom_templates.items():
+            alpha = template[:, :, 3:4].astype(np.float32) / 255.0
+            cell = (
+                template[:, :, :3].astype(np.float32) * alpha
+                + background * (1.0 - alpha)
+            ).astype(np.uint8)
+            found, _, _ = classify_cell(cell, _chesscom_templates)
+            with self.subTest(piece=piece_name):
+                self.assertEqual(found, piece_name)
 
 
 if __name__ == "__main__":
