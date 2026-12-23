@@ -312,10 +312,14 @@ class Control(QWidget):
         self.cand_fen = None
         self.cand_board = None
         self.cand_hits = 0
+        self.quick_scan_scheduled = False
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.scan_once)
-        self.timer.setInterval(CFG.get("auto_interval_ms", 500))
+        # Быстрый предел задержки: даже старый config.json со значением 500 мс
+        # не заставляет ждать полсекунды между сканами.
+        configured_interval = int(CFG.get("auto_interval_ms", 180))
+        self.timer.setInterval(max(100, min(configured_interval, 200)))
         # быстрый опрос мыши: пока тащим фигуру, доску не сканируем
         self.mouse_timer = QTimer(self)
         self.mouse_timer.timeout.connect(self.drag_guard.poll)
@@ -389,6 +393,18 @@ class Control(QWidget):
                 self.status.setText("Нужны все 12 шаблонов в папке templates.")
         else:
             self.timer.stop()
+
+    def _schedule_quick_scan(self, delay_ms=80):
+        """Быстро перепроверяет новый/нечёткий кадр, не ожидая полного интервала таймера."""
+        if self.quick_scan_scheduled or not self.auto_cb.isChecked():
+            return
+        self.quick_scan_scheduled = True
+        QTimer.singleShot(max(40, int(delay_ms)), self._run_quick_scan)
+
+    def _run_quick_scan(self):
+        self.quick_scan_scheduled = False
+        if self.auto_cb.isChecked():
+            self.scan_once()
 
     def on_engine_error(self, message):
         self.status.setText(message)
@@ -520,6 +536,9 @@ class Control(QWidget):
             if len(self.last_problems) > 1:
                 msg += f" (+ещё {len(self.last_problems) - 1})"
             self.status.setText(msg)
+            # При анимации или единичной ошибке распознавания быстро пробуем ещё раз.
+            if self.fail_count <= 3:
+                self._schedule_quick_scan(90)
             # Короткие сбои (анимация, подсказки ходов) не трогаем стрелку; затяжной сбой — прячем
             if self.fail_count >= 6 and self.shown_uci:
                 self.clear_arrow_text("Не вижу доску…")
@@ -545,6 +564,8 @@ class Control(QWidget):
             self.cand_board = board.copy()
             self.cand_hits = 1
         if self.cand_hits < 2:
+            # Второй кадр снимаем через ~80 мс, а не ждём следующий интервал 200 мс.
+            self._schedule_quick_scan(80)
             return
         board = self.cand_board.copy()
 
@@ -555,7 +576,7 @@ class Control(QWidget):
                 return
             if self.tracker.board.board_fen() != start_fen:
                 # Может быть и легальным возвратом в исходную расстановку — сначала проверим ходы
-                if self.tracker.update(board, max_plies=2) == "moved":
+                if self.tracker.update(board, max_plies=3) == "moved":
                     self.unknown_count = 0
                     self.on_state_changed()
                 else:
@@ -567,7 +588,7 @@ class Control(QWidget):
                 "Не стартовая позиция — нажми «Сейчас МОЙ/СОПЕРНИКА» или вставь полный FEN")
             return
 
-        result = self.tracker.update(board, max_plies=2)
+        result = self.tracker.update(board, max_plies=3)
 
         if result == "same":
             self.unknown_count = 0
