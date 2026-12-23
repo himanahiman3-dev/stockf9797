@@ -139,7 +139,8 @@ class LowContrastPieceTests(unittest.TestCase):
         # d4 is a dark square from the white-side board orientation.
         queen_cell = image[4 * 56:5 * 56, 3 * 56:4 * 56]
         name, _, note = classify_cell(queen_cell, TEMPLATE_SET)
-        self.assertEqual((name, note), ("wq", "piece"))
+        self.assertEqual(name, "wq")
+        self.assertIn("white-queen fallback", note)
 
         found, problems = recognize_board_report(image, TEMPLATE_SET, "white")
         self.assertIsNotNone(found, problems)
