@@ -13,7 +13,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "templates_dir": "templates",
     "min_think_ms": 1500,
     "max_think_ms": 6000,
-    "auto_interval_ms": 500,
+    "auto_interval_ms": 180,
     "opacity": 0.85,
     "engine_threads": 0,       # 0 = автоматически (число ядер минус одно)
     "engine_hash_mb": 512,
