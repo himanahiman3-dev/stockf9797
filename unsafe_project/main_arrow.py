@@ -469,7 +469,13 @@ class Control(QWidget):
             grid = hint
         else:
             found = detect_grid(frame, expected_cell=region[2] / 8.0)
-            if found is not None and found[3] >= 0.75:
+            # Если размер доски немного изменился (масштаб/окно браузера),
+            # пробуем второй поиск с размером клетки, оценённым по самому кадру.
+            if found is None or found[3] < 0.75:
+                broad = detect_grid(frame)
+                if broad is not None and (found is None or broad[3] > found[3]):
+                    found = broad
+            if found is not None and found[3] >= 0.70:
                 grid = found[:3]
         if grid is None:
             self.last_problems = ["не вижу доску в выбранной области (перекалибруйте: calibrate.py)"]
