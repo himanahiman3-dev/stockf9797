@@ -9,8 +9,9 @@ class TimeControlTests(unittest.TestCase):
     def test_classifies_common_time_controls(self):
         self.assertEqual(classify_time_control(1, 0), "Bullet")
         self.assertEqual(classify_time_control(5, 0), "Blitz")
-        self.assertEqual(classify_time_control(10, 0), "Blitz")
+        self.assertEqual(classify_time_control(10, 0), "Rapid")
         self.assertEqual(classify_time_control(15, 10), "Rapid")
+        self.assertEqual(classify_time_control(30, 0), "Rapid")
         self.assertEqual(classify_time_control(90, 30), "Classical")
 
     def test_faster_time_controls_get_less_analysis_time(self):
