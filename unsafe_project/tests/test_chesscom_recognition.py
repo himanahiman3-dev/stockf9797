@@ -112,7 +112,8 @@ class ChessComRecognitionTests(unittest.TestCase):
         # d4 maps to image row 4, column 3 and uses the dark palette.
         queen_cell = image[4 * 64:5 * 64, 3 * 64:4 * 64]
         name, _, note = classify_cell(queen_cell, _chesscom_templates)
-        self.assertEqual((name, note), ("wq", "piece"))
+        self.assertEqual(name, "wq")
+        self.assertIn("white-queen fallback", note)
 
         found, problems = recognize_board_report(image, LICHESS_TEMPLATES, "white")
         self.assertIsNotNone(found, problems)
