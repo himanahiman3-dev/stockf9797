@@ -7,7 +7,7 @@ if not exist ".venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
-".venv\Scripts\python.exe" -m py_compile main_arrow.py board_recognize.py chess_state.py config_utils.py frame_stability.py image_filters.py install_stockfish19.py ensure_stockfish.py calibrate.py engine_worker.py screen_stability.py unsafe_overlay.py
+".venv\Scripts\python.exe" -m py_compile main_arrow.py board_recognize.py chess_state.py config_utils.py frame_stability.py image_filters.py install_stockfish19.py ensure_stockfish.py calibrate.py time_control.py engine_worker.py tests\test_time_control.py screen_stability.py unsafe_overlay.py
 if errorlevel 1 goto failed
 ".venv\Scripts\python.exe" -m unittest discover -s tests -v
 if errorlevel 1 goto failed
