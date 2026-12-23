@@ -17,6 +17,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "opacity": 0.85,
     "engine_threads": 0,       # 0 = автоматически (число ядер минус одно)
     "engine_hash_mb": 512,
+    "time_control_minutes": 5,
+    "time_control_increment_seconds": 0,
 }
 
 
@@ -43,6 +45,17 @@ def load_config(base_dir: str) -> dict[str, Any]:
         cfg["engine_threads"] = raw["threads"]
     if "engine_hash_mb" not in raw and "hash_mb" in raw:
         cfg["engine_hash_mb"] = raw["hash_mb"]
+
+    for key, low, high in (
+        ("time_control_minutes", 1, 180),
+        ("time_control_increment_seconds", 0, 120),
+    ):
+        value = cfg[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise RuntimeError(f"{key} должен быть числом.")
+        if int(value) != value or not low <= int(value) <= high:
+            raise RuntimeError(f"{key} должен быть целым числом в диапазоне {low}..{high}.")
+        cfg[key] = int(value)
 
     for key in ("stockfish_path", "templates_dir"):
         if not isinstance(cfg[key], str) or not cfg[key].strip():
