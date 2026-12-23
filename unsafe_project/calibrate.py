@@ -5,6 +5,43 @@ import time
 import ctypes
 
 import numpy as np
+import importlib.util
+
+
+# --- Configure PyQt5's bundled Qt plugins before OpenCV/PyQt imports ---
+_QT_DLL_DIRECTORY_HANDLE = None
+
+
+def _configure_qt_plugins():
+    global _QT_DLL_DIRECTORY_HANDLE
+
+    if sys.platform != "win32":
+        return
+
+    pyqt_spec = importlib.util.find_spec("PyQt5")
+    if pyqt_spec is None or not pyqt_spec.origin:
+        raise ModuleNotFoundError("PyQt5 не найден в текущем Python-окружении.")
+
+    pyqt_dir = os.path.dirname(pyqt_spec.origin)
+    qt_root = os.path.join(pyqt_dir, "Qt5")
+    qt_plugins = os.path.join(qt_root, "plugins")
+    qt_platforms = os.path.join(qt_plugins, "platforms")
+    qwindows = os.path.join(qt_platforms, "qwindows.dll")
+
+    if not os.path.isfile(qwindows):
+        raise FileNotFoundError(
+            f"Не найден Qt Windows platform plugin: {qwindows}"
+        )
+
+    os.environ["QT_PLUGIN_PATH"] = qt_plugins
+    os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = qt_platforms
+
+    qt_bin = os.path.join(qt_root, "bin")
+    if os.path.isdir(qt_bin) and hasattr(os, "add_dll_directory"):
+        _QT_DLL_DIRECTORY_HANDLE = os.add_dll_directory(qt_bin)
+
+
+_configure_qt_plugins()
 
 from PyQt5.QtWidgets import QApplication, QWidget
 from PyQt5.QtCore import Qt, QRect
@@ -90,7 +127,7 @@ def snap_to_board(region):
         import mss
         x, y, w, h = region
         pad = int(max(w, h) / 8 * 0.5)
-        with mss.mss() as sct:
+        with mss.MSS() as sct:
             mon = sct.monitors[0]
             left, top = max(mon["left"], x - pad), max(mon["top"], y - pad)
             right = min(mon["left"] + mon["width"], x + w + pad)
@@ -108,40 +145,75 @@ def snap_to_board(region):
 
 
 def main():
+    print("[CALIBRATE] Запуск", flush=True)
+
+    print("[CALIBRATE] Проверка DPI...", flush=True)
     enable_dpi_awareness()
+    print("[CALIBRATE] DPI OK", flush=True)
+
+    print("[CALIBRATE] Создание QApplication...", flush=True)
     app = QApplication(sys.argv)
+    print("[CALIBRATE] QApplication создан", flush=True)
+
+    screen = app.primaryScreen()
+    if screen is None:
+        print("[CALIBRATE] Экран не найден", flush=True)
+        return 1
+
+    print("[CALIBRATE] Экран:", screen.geometry(), flush=True)
+
     try:
         selector = RegionSelector()
-    except RuntimeError as exc:
-        print(exc)
+    except Exception as exc:  # noqa: BLE001
+        print("[CALIBRATE] Ошибка создания окна:", repr(exc), flush=True)
         return 1
+
     selector.show()
-    app.exec_()
+    selector.raise_()
+    selector.activateWindow()
+    app.processEvents()
+
+    print(
+        "[CALIBRATE] Окно показано:",
+        selector.isVisible(),
+        selector.geometry(),
+        flush=True,
+    )
+    print("[CALIBRATE] Выдели доску мышью. ESC — отмена.", flush=True)
+
+    exit_code = app.exec_()
+
+    print("[CALIBRATE] Окно закрыто.", flush=True)
+    print("[CALIBRATE] Выбранная область:", selector.region, flush=True)
 
     if not selector.region:
-        print("Отменено")
+        print("[CALIBRATE] Выделение отменено.", flush=True)
         return 0
 
-    # затемнение должно исчезнуть до снимка
+    # Затемнение должно исчезнуть до снимка.
     app.processEvents()
     time.sleep(0.25)
+
     region, snapped = snap_to_board(selector.region)
     if snapped:
-        print("Рамка подогнана точно под клетки доски:", region)
+        print("[CALIBRATE] Рамка подогнана:", region, flush=True)
     else:
-        print("Не удалось подогнать рамку автоматически — сохраняю как выбрано.")
-    selector.region = region
+        print(
+            "[CALIBRATE] Автоподгонка не удалась. "
+            "Сохраняю выбранную рамку.",
+            flush=True,
+        )
 
     try:
         config = load_config(BASE_DIR)
-        config["board_region"] = selector.region
+        config["board_region"] = region
         save_config(BASE_DIR, config)
     except (RuntimeError, OSError) as exc:
-        print(f"Не удалось сохранить настройки: {exc}")
+        print("[CALIBRATE] Ошибка сохранения:", repr(exc), flush=True)
         return 1
 
-    print("Сохранено board_region:", selector.region)
-    return 0
+    print("[CALIBRATE] УСПЕШНО СОХРАНЕНО:", region, flush=True)
+    return exit_code
 
 
 if __name__ == "__main__":

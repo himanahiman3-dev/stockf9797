@@ -3,11 +3,48 @@
 #
 # Версия с GameTracker: состояние партии хранится как chess.Board с историей ходов и
 # меняется только легальными ходами. Очередь хода больше не угадывается.
-import sys, os, time, ctypes
+import sys, os, time, ctypes, importlib.util
 from ctypes import wintypes
 import chess
 import mss
 import numpy as np
+
+
+# --- Configure PyQt5's bundled Qt plugins before OpenCV/PyQt imports ---
+_QT_DLL_DIRECTORY_HANDLE = None
+
+
+def _configure_qt_plugins():
+    global _QT_DLL_DIRECTORY_HANDLE
+
+    if sys.platform != "win32":
+        return
+
+    pyqt_spec = importlib.util.find_spec("PyQt5")
+    if pyqt_spec is None or not pyqt_spec.origin:
+        raise ModuleNotFoundError("PyQt5 не найден в текущем Python-окружении.")
+
+    pyqt_dir = os.path.dirname(pyqt_spec.origin)
+    qt_root = os.path.join(pyqt_dir, "Qt5")
+    qt_plugins = os.path.join(qt_root, "plugins")
+    qt_platforms = os.path.join(qt_plugins, "platforms")
+    qwindows = os.path.join(qt_platforms, "qwindows.dll")
+
+    if not os.path.isfile(qwindows):
+        raise FileNotFoundError(
+            f"Не найден Qt Windows platform plugin: {qwindows}"
+        )
+
+    os.environ["QT_PLUGIN_PATH"] = qt_plugins
+    os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = qt_platforms
+
+    qt_bin = os.path.join(qt_root, "bin")
+    if os.path.isdir(qt_bin) and hasattr(os, "add_dll_directory"):
+        _QT_DLL_DIRECTORY_HANDLE = os.add_dll_directory(qt_bin)
+
+
+_configure_qt_plugins()
+
 import cv2
 from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QLabel,
                              QPushButton, QHBoxLayout, QLineEdit, QCheckBox)
@@ -208,7 +245,7 @@ class Control(QWidget):
         self.manual_pending = False
         self.shown_uci = None
         self.result_cache = {}             # полный FEN -> (uci, depth, ms, score, san)
-        self.sct = mss.mss()
+        self.sct = mss.MSS()
         self.last_shot = None
         self.last_problems = []
         self.capture_excluded = False      # окна не попадают в скриншот (Win10 2004+)
