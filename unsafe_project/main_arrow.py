@@ -59,6 +59,7 @@ from chess_state import GameTracker
 from engine_worker import EngineWorker
 from screen_stability import MouseDragGuard
 from time_control import TIME_CONTROL_PRESETS, classify_time_control, calculate_think_time_ms
+from debug_utils import save_debug_artifacts
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CFG = load_config(BASE_DIR)
@@ -302,6 +303,8 @@ class Control(QWidget):
         self.result_cache = {}             # полный FEN -> (uci, depth, ms, score, san)
         self.sct = mss.MSS()
         self.last_shot = None
+        self.last_capture_frame = None
+        self.last_capture_origin = None
         self.last_problems = []
         self.capture_excluded = False      # окна не попадают в скриншот (Win10 2004+)
         self.region = list(CFG["board_region"])   # точная область доски (уточняется сама)
@@ -429,6 +432,9 @@ class Control(QWidget):
     def capture_board(self):
         """Возвращает chess.Board или None. Причина неудачи — в self.last_problems."""
         self.last_problems = []
+        self.last_shot = None
+        self.last_capture_frame = None
+        self.last_capture_origin = None
         region = self.region
         if not region or region[2] <= 0 or region[3] <= 0:
             self.last_problems = ["board_region не задан"]
@@ -461,6 +467,10 @@ class Control(QWidget):
         if frame.size == 0:
             self.last_problems = ["захват вернул пустое изображение"]
             return None
+        # Сохраняем исходный кадр даже тогда, когда не удалось найти сетку или
+        # распознать одну из клеток: он нужен для диагностики.
+        self.last_capture_frame = frame.copy()
+        self.last_capture_origin = (left, top)
 
         # Точная сетка доски: сначала быстрая проверка прежней, иначе поиск заново
         hint = (region[0] - left, region[1] - top, int(region[2]))
@@ -715,34 +725,77 @@ class Control(QWidget):
         self.status.setText(msg)
 
     def save_debug(self, silent=False):
-        arr = self.last_shot
-        if arr is None:
-            self.capture_board()
-            arr = self.last_shot
-        lines = []
-        if arr is not None:
-            debug_image_path = os.path.join(BASE_DIR, "debug_capture.png")
-            if not cv2.imwrite(debug_image_path, arr):
-                self.status.setText("не удалось сохранить debug_capture.png")
-            b, problems = recognize_board_report(arr, self.templates, self.orientation)
-            if b is not None:
-                lines.append(b.fen())
-                lines.append(str(b))
-            else:
-                lines.append("BOARD NOT RECOGNIZED")
-                lines.extend(problems)
-            if self.tracker.board is not None:
-                lines.append("TRACKED: " + self.tracker.board.fen())
-                lines.append("MOVES: " + " ".join(
-                    m.uci() for m in self.tracker.board.move_stack))
+        """Сохраняет свежий кадр и диагностику, даже если распознавание не удалось."""
+        lines = [
+            "CHESS SIGHT DEBUG",
+            "TIME: " + time.strftime("%Y-%m-%d %H:%M:%S"),
+            "PROJECT_DIR: " + BASE_DIR,
+            "BOARD_REGION: " + repr(self.region),
+            "ORIENTATION: " + str(self.orientation),
+        ]
+        detected = None
+        # Принудительно снимаем новый кадр, чтобы не отправлять старую позицию.
+        self.last_shot = None
+        self.last_capture_frame = None
+        self.last_capture_origin = None
+        try:
+            detected = self.capture_board()
+        except Exception as exc:  # noqa: BLE001
+            lines.append(
+                f"CAPTURE_EXCEPTION: {type(exc).__name__}: {exc}"
+            )
+
+        crop = self.last_shot
+        raw_frame = self.last_capture_frame
+        image = crop if crop is not None else raw_frame
+        image_source = (
+            "board crop" if crop is not None
+            else "raw capture with margins" if raw_frame is not None
+            else "no image"
+        )
+        lines.append("IMAGE_SOURCE: " + image_source)
+        lines.append("CAPTURE_ORIGIN: " + repr(self.last_capture_origin))
+        lines.append("LAST_PROBLEMS: " + repr(self.last_problems))
+
+        if detected is not None:
+            lines.append("RECOGNIZED_FEN: " + detected.fen())
+            lines.append("RECOGNIZED_BOARD:")
+            lines.extend(str(detected).splitlines())
+        elif crop is not None:
+            lines.append("BOARD NOT RECOGNIZED")
+            lines.extend(self.last_problems)
         else:
-            lines.append("NO CAPTURE")
-        with open(os.path.join(BASE_DIR, "debug_fen.txt"), "w",
-                  encoding="utf-8") as f:
-            f.write("\n".join(lines))
-        print("DEBUG:\n" + "\n".join(lines))
+            lines.append("NO BOARD CROP")
+            lines.extend(self.last_problems or ["Снимок области не получен."])
+
+        if self.tracker.board is not None:
+            lines.append("TRACKED: " + self.tracker.board.fen())
+            lines.append("MOVES: " + " ".join(
+                move.uci() for move in self.tracker.board.move_stack
+            ))
+        else:
+            lines.append("TRACKED: no game state")
+
+        result = save_debug_artifacts(BASE_DIR, image, lines)
+        print("DEBUG ARTIFACTS:", result)
+        print("DEBUG REPORT:")
+        print("\n".join(lines))
         if not silent:
-            self.status.setText("debug_capture.png / debug_fen.txt сохранены")
+            if result["image_saved"] and result["text_saved"]:
+                self.status.setText(
+                    "Отладочные файлы сохранены: " + BASE_DIR
+                )
+            elif result["text_saved"]:
+                reason = "; ".join(result["errors"]) or "неизвестная ошибка"
+                self.status.setText(
+                    "FEN сохранён, снимок не сохранён: "
+                    + reason + " | " + BASE_DIR
+                )
+            else:
+                reason = "; ".join(result["errors"]) or "неизвестная ошибка"
+                self.status.setText(
+                    "Ошибка сохранения отладки: " + reason
+                )
 
     def on_result(self, fen, uci, depth, ms, score=""):
         if fen != self.pending_fen:
