@@ -311,8 +311,9 @@ def classify_cell(cell_bgr, templates):
     bg = _estimate_bg(cell, ctx)
     flat = np.broadcast_to(bg, (n, n, 3))
     empty_err = float(np.sqrt(np.sum(((cell - flat) ** 2) * ctx.mask) / ctx.mask_n))
-    if empty_err < EMPTY_ERR:
-        return None, empty_err, 'empty'
+    # Не отбрасываем клетку как пустую до сравнения с шаблонами: белая фигура,
+    # особенно ферзь, на очень светлом поле может дать низкую ошибку фона.
+    looks_empty = empty_err < EMPTY_ERR
 
     sh = ctx.shift
     padded = cv2.copyMakeBorder(cell, sh, sh, sh, sh, cv2.BORDER_CONSTANT,
@@ -328,11 +329,26 @@ def classify_cell(cell_bgr, templates):
     best_err, best = scores[0]
     second = scores[1][0] if len(scores) > 1 else 999.0
     gap = second - best_err
+    # Даже если клетка похожа на пустую, разрешаем фигуру, когда шаблон
+    # существенно лучше фоновой модели и уверенно выигрывает у остальных.
+    if looks_empty:
+        improvement = empty_err - best_err
+        required_improvement = max(0.8, empty_err * 0.12)
+        confident_piece = (
+            best_err <= PIECE_ERR
+            and gap >= MIN_MARGIN
+            and improvement >= required_improvement
+        )
+        if not confident_piece:
+            return None, empty_err, 'empty'
+
     # либо хорошее совпадение с заметным отрывом, либо посредственное, но с очень большим отрывом
     if ((best_err <= PIECE_ERR and gap >= MIN_MARGIN)
             or (best_err <= 60.0 and gap >= 30.0)
             or (best_err <= FALLBACK_PIECE_ERR and gap >= FALLBACK_MIN_MARGIN)):
         return best, best_err, 'piece'
+    if looks_empty:
+        return None, empty_err, 'empty'
     return None, best_err, f'не опознана (лучшее {best} {best_err:.1f}, следующее {second:.1f})'
 
 
