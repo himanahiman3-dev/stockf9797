@@ -14,5 +14,7 @@
   "auto_interval_ms": 500,
   "opacity": 0.85,
   "engine_threads": 0,
-  "engine_hash_mb": 512
+  "engine_hash_mb": 512,
+  "time_control_minutes": 5,
+  "time_control_increment_seconds": 0
 }
