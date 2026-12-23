@@ -94,10 +94,6 @@ class RealScreenshotTest(unittest.TestCase):
         self.assertEqual(found.board_fen(), "r1b1k1nr/pp1p1pp1/2pb3p/3Nq1N1/3p3P/3P4/PP2QPP1/R1B1K2R")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class PositionPlausibilityTest(unittest.TestCase):
     def test_detected_position_must_be_valid_for_at_least_one_side_to_move(self):
         self.assertTrue(_has_plausible_turn(chess.Board()))
@@ -108,3 +104,7 @@ class PositionPlausibilityTest(unittest.TestCase):
         impossible.set_piece_at(chess.H1, chess.Piece(chess.ROOK, chess.WHITE))
         impossible.set_piece_at(chess.A8, chess.Piece(chess.ROOK, chess.BLACK))
         self.assertFalse(_has_plausible_turn(impossible))
+
+
+if __name__ == "__main__":
+    unittest.main()
