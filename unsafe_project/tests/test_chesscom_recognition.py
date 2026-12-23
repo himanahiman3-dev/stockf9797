@@ -15,6 +15,7 @@ from board_recognize import (  # noqa: E402
     is_chesscom_board,
     load_templates,
     recognize_board_report,
+    classify_cell,
 )
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -81,6 +82,27 @@ class ChessComRecognitionTests(unittest.TestCase):
         found, problems = recognize_board_report(image, LICHESS_TEMPLATES, "white")
         self.assertIsNotNone(found, problems)
         self.assertEqual(found.board_fen(), expected.board_fen())
+
+
+    def test_white_queen_on_light_chesscom_square_is_recognized(self):
+        template = _chesscom_templates["wq"]
+        alpha = template[:, :, 3:4].astype(np.float32) / 255.0
+        background = np.broadcast_to(
+            LIGHT_BGR, (64, 64, 3)
+        ).astype(np.uint8)
+        cell = (
+            template[:, :, :3].astype(np.float32) * alpha
+            + background.astype(np.float32) * (1.0 - alpha)
+        ).astype(np.uint8)
+
+        name, _, note = classify_cell(cell, _chesscom_templates)
+        self.assertEqual((name, note), ("wq", "piece"))
+
+    def test_empty_light_chesscom_square_is_not_a_white_queen(self):
+        empty = np.broadcast_to(LIGHT_BGR, (64, 64, 3)).copy()
+        name, _, note = classify_cell(empty, _chesscom_templates)
+        self.assertIsNone(name)
+        self.assertEqual(note, "empty")
 
 
 if __name__ == "__main__":
