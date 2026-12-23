@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from board_recognize import (crop_board, detect_grid, load_templates,  # noqa: E402
-                             recognize_board_report, verify_grid)
+                             recognize_board_report, verify_grid,
+                             _has_plausible_turn)
 from board_render import TEMPLATES, render_board  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
@@ -95,3 +96,15 @@ class RealScreenshotTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PositionPlausibilityTest(unittest.TestCase):
+    def test_detected_position_must_be_valid_for_at_least_one_side_to_move(self):
+        self.assertTrue(_has_plausible_turn(chess.Board()))
+
+        impossible = chess.Board(None)
+        impossible.set_piece_at(chess.A1, chess.Piece(chess.KING, chess.WHITE))
+        impossible.set_piece_at(chess.H8, chess.Piece(chess.KING, chess.BLACK))
+        impossible.set_piece_at(chess.H1, chess.Piece(chess.ROOK, chess.WHITE))
+        impossible.set_piece_at(chess.A8, chess.Piece(chess.ROOK, chess.BLACK))
+        self.assertFalse(_has_plausible_turn(impossible))
