@@ -10,6 +10,7 @@
 #   * если хоть одна клетка не опознана уверенно — возвращается None. Раньше такая
 #     фигура молча «исчезала» с доски, и Stockfish играл на неверной позиции
 #     (именно из-за этого он «зевал» фигуры).
+import base64
 import os
 
 import chess
@@ -26,6 +27,90 @@ PIECE_ERR = 42.0     # фигура принимается, если ошибк�
 MIN_MARGIN = 12.0    # лучшая фигура должна быть заметно лучше «второй» разной фигуры
 MIN_CELL, MAX_CELL = 24, 128
 
+CHESSCOM_PIECES = (
+    "bp", "bn", "bb", "br", "bq", "bk",
+    "wp", "wn", "wb", "wr", "wq", "wk",
+)
+CHESSCOM_CELL = 64
+# BGR colours of the classic Chess.com board shown in the supplied screenshot.
+_CHESSCOM_LIGHT_BGR = np.array([250.0, 247.0, 241.0], dtype=np.float32)
+_CHESSCOM_DARK_BGR = np.array([242.0, 150.0, 85.0], dtype=np.float32)
+_CHESSCOM_PALETTE_TOLERANCE = 45.0
+_chesscom_templates = {}
+
+
+def _load_chesscom_templates(templates_dir):
+    """Loads the additional Chess.com piece sheet stored as a compact base64 PNG."""
+    project_dir = os.path.dirname(os.path.abspath(templates_dir))
+    asset_path = os.path.join(project_dir, "chesscom_templates", "pieces.png.b64")
+    if not os.path.isfile(asset_path):
+        return {}
+    try:
+        with open(asset_path, "r", encoding="ascii") as asset:
+            encoded = asset.read().strip()
+        raw = base64.b64decode(encoded, validate=True)
+        sheet = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+        if (sheet is None or sheet.ndim != 3 or sheet.shape[2] != 4
+                or sheet.shape[0] < CHESSCOM_CELL * 3
+                or sheet.shape[1] < CHESSCOM_CELL * 4):
+            return {}
+        result = {}
+        for index, name in enumerate(CHESSCOM_PIECES):
+            row, col = divmod(index, 4)
+            tile = sheet[
+                row * CHESSCOM_CELL:(row + 1) * CHESSCOM_CELL,
+                col * CHESSCOM_CELL:(col + 1) * CHESSCOM_CELL,
+            ].copy()
+            if tile.shape != (CHESSCOM_CELL, CHESSCOM_CELL, 4):
+                return {}
+            result[name] = tile
+        return result if len(result) == 12 else {}
+    except (OSError, ValueError, cv2.error):
+        # Lichess recognition must continue working if the optional assets are absent.
+        return {}
+
+
+def is_chesscom_board(img_bgr):
+    """Detects the classic Chess.com board palette without relying on piece positions."""
+    if img_bgr is None or img_bgr.size == 0 or img_bgr.ndim != 3:
+        return False
+    h, w = img_bgr.shape[:2]
+    if min(h, w) < 8 * 16 or abs(w - h) > max(8, int(max(w, h) * 0.04)):
+        return False
+
+    cell_w, cell_h = w / 8.0, h / 8.0
+    samples = ([], [])
+    # Sample small patches near square corners, away from pieces and coordinate labels.
+    for row in range(1, 7):
+        for col in range(1, 7):
+            x0, y0 = col * cell_w, row * cell_h
+            patch_w = max(2, int(round(cell_w * 0.07)))
+            patch_h = max(2, int(round(cell_h * 0.07)))
+            for ax, ay in ((0.09, 0.09), (0.81, 0.09),
+                           (0.09, 0.81), (0.81, 0.81)):
+                cx = int(round(x0 + ax * cell_w))
+                cy = int(round(y0 + ay * cell_h))
+                patch = img_bgr[
+                    max(0, cy - patch_h // 2):min(h, cy + (patch_h + 1) // 2),
+                    max(0, cx - patch_w // 2):min(w, cx + (patch_w + 1) // 2),
+                ]
+                if patch.size:
+                    samples[(row + col) % 2].append(
+                        np.median(patch.reshape(-1, 3), axis=0)
+                    )
+    if not samples[0] or not samples[1]:
+        return False
+
+    light = np.median(np.asarray(samples[0]), axis=0)
+    dark = np.median(np.asarray(samples[1]), axis=0)
+    palette_error = (
+        float(np.linalg.norm(light - _CHESSCOM_LIGHT_BGR))
+        + float(np.linalg.norm(dark - _CHESSCOM_DARK_BGR))
+    ) / 2.0
+    return palette_error <= _CHESSCOM_PALETTE_TOLERANCE
+
+
+
 
 # ----------------------------------------------------------------------------
 # Шаблоны
@@ -41,6 +126,8 @@ def load_templates(templates_dir):
         if img is None or img.ndim != 3 or img.shape[2] != 4:
             continue  # старые серые шаблоны без прозрачности не подходят
         templates[name] = img
+    _chesscom_templates.clear()
+    _chesscom_templates.update(_load_chesscom_templates(templates_dir))
     return templates
 
 
@@ -263,6 +350,13 @@ def recognize_board_report(screenshot_bgr, templates, orientation='white'):
     # Картинку НЕ поворачиваем (иначе фигуры окажутся вверх ногами):
     # при виде со стороны чёрных меняется только соответствие клетка -> поле.
     img = screenshot_bgr[:, :, :3]
+    # Keep the existing Lichess templates as the default. Switch to the extra
+    # Chess.com set only when the board's square colours match the supplied theme.
+    active_templates = (
+        _chesscom_templates
+        if _chesscom_templates and is_chesscom_board(img)
+        else templates
+    )
 
     h, w = img.shape[:2]
     cw, ch = w / 8.0, h / 8.0
@@ -274,7 +368,7 @@ def recognize_board_report(screenshot_bgr, templates, orientation='white'):
     for row in range(8):
         for col in range(8):
             cell = extract_cell(img, col * cw, row * ch, cw, ch, n)
-            name, err, note = classify_cell(cell, templates)
+            name, err, note = classify_cell(cell, active_templates)
             if name is None:
                 if note != 'empty':
                     problems.append(f'{chess.square_name(_square(row, col, orientation))}: {note}')

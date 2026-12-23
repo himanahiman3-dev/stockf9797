@@ -1,4 +1,5 @@
 """Проверка безопасного выбора Windows x64 Stockfish из ZIP."""
+import os
 import struct
 import tempfile
 import unittest
@@ -18,19 +19,23 @@ def pe_header(machine: int) -> bytes:
 
 class InstallerSelectionTests(unittest.TestCase):
     def test_selects_amd64_executable(self):
-        with tempfile.NamedTemporaryFile(suffix=".zip") as temp:
-            with zipfile.ZipFile(temp.name, "w") as archive:
+        # Use a closed path instead of NamedTemporaryFile: Windows does not
+        # allow ZipFile to reopen a still-open NamedTemporaryFile by default.
+        with tempfile.TemporaryDirectory() as folder:
+            archive_path = os.path.join(folder, "engine-test.zip")
+            with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.writestr("stockfish-x64.exe", pe_header(0x8664))
                 archive.writestr("stockfish-arm64.exe", pe_header(0xAA64))
-            with zipfile.ZipFile(temp.name) as archive:
+            with zipfile.ZipFile(archive_path) as archive:
                 self.assertTrue(is_windows_x64_executable(archive, "stockfish-x64.exe"))
                 self.assertFalse(is_windows_x64_executable(archive, "stockfish-arm64.exe"))
 
     def test_rejects_non_pe_file(self):
-        with tempfile.NamedTemporaryFile(suffix=".zip") as temp:
-            with zipfile.ZipFile(temp.name, "w") as archive:
+        with tempfile.TemporaryDirectory() as folder:
+            archive_path = os.path.join(folder, "invalid-engine-test.zip")
+            with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.writestr("not-an-engine.exe", b"just text")
-            with zipfile.ZipFile(temp.name) as archive:
+            with zipfile.ZipFile(archive_path) as archive:
                 self.assertFalse(is_windows_x64_executable(archive, "not-an-engine.exe"))
 
 
