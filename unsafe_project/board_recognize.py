@@ -25,6 +25,10 @@ PIECE_CHARS = {
 EMPTY_ERR = 7.0      # клетка считается пустой, если отличие от фона меньше
 PIECE_ERR = 42.0     # фигура принимается, если ошибка наложения меньше
 MIN_MARGIN = 12.0    # лучшая фигура должна быть заметно лучше «второй» разной фигуры
+# Резервный порог для лёгких CSS-подсветок/масштабирования в середине партии.
+# Нужен также заметный отрыв от второй фигуры — сомнительные клетки всё равно отклоняются.
+FALLBACK_PIECE_ERR = 68.0
+FALLBACK_MIN_MARGIN = 24.0
 MIN_CELL, MAX_CELL = 24, 128
 
 CHESSCOM_PIECES = (
@@ -325,7 +329,9 @@ def classify_cell(cell_bgr, templates):
     second = scores[1][0] if len(scores) > 1 else 999.0
     gap = second - best_err
     # либо хорошее совпадение с заметным отрывом, либо посредственное, но с очень большим отрывом
-    if (best_err <= PIECE_ERR and gap >= MIN_MARGIN) or (best_err <= 60.0 and gap >= 30.0):
+    if ((best_err <= PIECE_ERR and gap >= MIN_MARGIN)
+            or (best_err <= 60.0 and gap >= 30.0)
+            or (best_err <= FALLBACK_PIECE_ERR and gap >= FALLBACK_MIN_MARGIN)):
         return best, best_err, 'piece'
     return None, best_err, f'не опознана (лучшее {best} {best_err:.1f}, следующее {second:.1f})'
 
@@ -335,6 +341,19 @@ def _square(row, col, orientation):
     if orientation == 'black':
         return chess.square(7 - col, row)
     return chess.square(col, 7 - row)
+
+
+def _has_plausible_turn(board):
+    """Проверяет, что расстановка допустима хотя бы для одной очереди хода."""
+    for turn in (chess.WHITE, chess.BLACK):
+        candidate = board.copy(stack=False)
+        candidate.turn = turn
+        # По одному изображению нельзя восстановить рокировку и en-passant.
+        candidate.castling_rights = 0
+        candidate.ep_square = None
+        if candidate.is_valid():
+            return True
+    return False
 
 
 def recognize_board_report(screenshot_bgr, templates, orientation='white'):
@@ -386,6 +405,8 @@ def recognize_board_report(screenshot_bgr, templates, orientation='white'):
         p = board.piece_at(sq)
         if p and p.piece_type == chess.PAWN and chess.square_rank(sq) in (0, 7):
             return None, ['пешка на крайней горизонтали']
+    if not _has_plausible_turn(board):
+        return None, ['расстановка не соответствует допустимой шахматной позиции']
     return board, []
 
 
