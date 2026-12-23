@@ -57,9 +57,9 @@ def save_debug_artifacts(base_dir: str, image, report_lines: Iterable[str]) -> d
 
     try:
         temp_text_path = text_path + ".tmp"
-        with open(temp_text_path, "w", encoding="utf-8", newline="\\n") as output:
-            output.write("\\n".join(lines))
-            output.write("\\n")
+        with open(temp_text_path, "w", encoding="utf-8", newline="\n") as output:
+            output.write("\n".join(lines))
+            output.write("\n")
             output.flush()
             os.fsync(output.fileno())
         os.replace(temp_text_path, text_path)
