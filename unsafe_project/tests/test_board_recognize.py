@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from board_recognize import (crop_board, detect_grid, load_templates,  # noqa: E402
                              recognize_board_report, verify_grid,
-                             _has_plausible_turn)
+                             classify_cell, _has_plausible_turn)
 from board_render import TEMPLATES, render_board  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
@@ -104,6 +104,31 @@ class PositionPlausibilityTest(unittest.TestCase):
         impossible.set_piece_at(chess.H1, chess.Piece(chess.ROOK, chess.WHITE))
         impossible.set_piece_at(chess.A8, chess.Piece(chess.ROOK, chess.BLACK))
         self.assertFalse(_has_plausible_turn(impossible))
+
+
+class LowContrastPieceTests(unittest.TestCase):
+    def test_white_queen_on_very_light_square_is_not_mistaken_for_empty(self):
+        template = cv2.imread(
+            os.path.join(TEMPLATES, "wq.png"), cv2.IMREAD_UNCHANGED
+        )
+        self.assertIsNotNone(template)
+        template = cv2.resize(template, (64, 64), interpolation=cv2.INTER_AREA)
+
+        background = np.full((64, 64, 3), 248, dtype=np.uint8)
+        alpha = template[:, :, 3:4].astype(np.float32) / 255.0
+        queen_cell = (
+            template[:, :, :3].astype(np.float32) * alpha
+            + background.astype(np.float32) * (1.0 - alpha)
+        ).astype(np.uint8)
+
+        name, _, note = classify_cell(queen_cell, TEMPLATE_SET)
+        self.assertEqual((name, note), ("wq", "piece"))
+
+    def test_truly_empty_light_square_stays_empty(self):
+        empty_cell = np.full((64, 64, 3), 248, dtype=np.uint8)
+        name, _, note = classify_cell(empty_cell, TEMPLATE_SET)
+        self.assertIsNone(name)
+        self.assertEqual(note, "empty")
 
 
 if __name__ == "__main__":
