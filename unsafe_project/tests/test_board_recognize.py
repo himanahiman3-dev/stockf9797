@@ -132,5 +132,18 @@ class LowContrastPieceTests(unittest.TestCase):
         self.assertEqual(note, "empty")
 
 
+    def test_white_queen_on_dark_square_is_recognized(self):
+        board = chess.Board("4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1")
+        image = render_board(board, cell=56, margin=0, coords=False)
+        # d4 is a dark square from the white-side board orientation.
+        queen_cell = image[4 * 56:5 * 56, 3 * 56:4 * 56]
+        name, _, note = classify_cell(queen_cell, TEMPLATE_SET)
+        self.assertEqual((name, note), ("wq", "piece"))
+
+        found, problems = recognize_board_report(image, TEMPLATE_SET, "white")
+        self.assertIsNotNone(found, problems)
+        self.assertEqual(found.board_fen(), board.board_fen())
+
+
 if __name__ == "__main__":
     unittest.main()
