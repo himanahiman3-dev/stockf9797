@@ -105,5 +105,18 @@ class ChessComRecognitionTests(unittest.TestCase):
         self.assertEqual(note, "empty")
 
 
+    def test_white_queen_on_dark_chesscom_square_is_recognized(self):
+        expected = chess.Board("4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1")
+        image = render_chesscom_board(expected)
+        # d4 maps to image row 4, column 3 and uses the dark palette.
+        queen_cell = image[4 * 64:5 * 64, 3 * 64:4 * 64]
+        name, _, note = classify_cell(queen_cell, _chesscom_templates)
+        self.assertEqual((name, note), ("wq", "piece"))
+
+        found, problems = recognize_board_report(image, LICHESS_TEMPLATES, "white")
+        self.assertIsNotNone(found, problems)
+        self.assertEqual(found.board_fen(), expected.board_fen())
+
+
 if __name__ == "__main__":
     unittest.main()
