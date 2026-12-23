@@ -11,14 +11,14 @@ class MissedFrameRecoveryTests(unittest.TestCase):
         tracker.reset_standard()
 
         detected = chess.Board()
-        for san in ("e4", "e5", "Nf3"):
+        for san in ("e4", "d5", "exd5"):
             detected.push_san(san)
 
         self.assertEqual(tracker.update(detected, max_plies=3), "moved")
         self.assertEqual(tracker.board.board_fen(), detected.board_fen())
         self.assertEqual(
             [move.uci() for move in tracker.board.move_stack],
-            ["e2e4", "e7e5", "g1f3"],
+            ["e2e4", "d7d5", "e4d5"],
         )
 
 
