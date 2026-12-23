@@ -47,7 +47,8 @@ _configure_qt_plugins()
 
 import cv2
 from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QLabel,
-                             QPushButton, QHBoxLayout, QLineEdit, QCheckBox)
+                             QPushButton, QHBoxLayout, QLineEdit, QCheckBox,
+                             QComboBox, QSpinBox)
 from PyQt5.QtCore import Qt, QTimer, QPointF
 from PyQt5.QtGui import QPainter, QPen, QColor, QPolygonF, QFont
 
@@ -57,6 +58,7 @@ from config_utils import load_config, save_config
 from chess_state import GameTracker
 from engine_worker import EngineWorker
 from screen_stability import MouseDragGuard
+from time_control import TIME_CONTROL_PRESETS, classify_time_control, calculate_think_time_ms
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CFG = load_config(BASE_DIR)
@@ -175,7 +177,7 @@ class Control(QWidget):
         if screen is None:
             raise RuntimeError("Не удалось определить основной экран.")
         scr = screen.availableGeometry()
-        w, h = 360, 400
+        w, h = 390, 510
         x = rx + rw + 20
         if x + w > scr.right() + 1:
             x = max(scr.left() + 10, rx - w - 20)
@@ -196,6 +198,59 @@ class Control(QWidget):
         self.info_lbl = QLabel("глубина — | время —")
         self.info_lbl.setWordWrap(True)
         lay.addWidget(self.info_lbl)
+
+        # Контроль времени партии: готовые режимы или свои минуты + добавление.
+        self.time_control_combo = QComboBox()
+        for preset_label, preset_minutes, preset_increment in TIME_CONTROL_PRESETS:
+            self.time_control_combo.addItem(
+                preset_label, (preset_minutes, preset_increment)
+            )
+        self.time_control_combo.addItem("Свой контроль", None)
+
+        self.time_minutes_spin = QSpinBox()
+        self.time_minutes_spin.setRange(1, 180)
+        self.time_minutes_spin.setSuffix(" мин")
+        self.time_increment_spin = QSpinBox()
+        self.time_increment_spin.setRange(0, 120)
+        self.time_increment_spin.setSuffix(" сек")
+
+        initial_minutes = int(CFG.get("time_control_minutes", 5))
+        initial_increment = int(CFG.get("time_control_increment_seconds", 0))
+        self._updating_time_controls = True
+        self.time_minutes_spin.setValue(initial_minutes)
+        self.time_increment_spin.setValue(initial_increment)
+        preset_index = self.time_control_combo.findData(
+            (initial_minutes, initial_increment)
+        )
+        if preset_index < 0:
+            preset_index = self.time_control_combo.findData(None)
+        self.time_control_combo.setCurrentIndex(preset_index)
+        self._updating_time_controls = False
+
+        preset_row = QHBoxLayout()
+        preset_row.addWidget(QLabel("Тип партии:"))
+        preset_row.addWidget(self.time_control_combo, 1)
+        lay.addLayout(preset_row)
+
+        custom_row = QHBoxLayout()
+        custom_row.addWidget(QLabel("Стартовое время:"))
+        custom_row.addWidget(self.time_minutes_spin)
+        custom_row.addWidget(QLabel("+"))
+        custom_row.addWidget(self.time_increment_spin)
+        lay.addLayout(custom_row)
+
+        self.time_type_label = QLabel()
+        self.time_budget_lbl = QLabel("Время анализа будет рассчитано для каждой позиции.")
+        self.time_budget_lbl.setWordWrap(True)
+        lay.addWidget(self.time_type_label)
+        lay.addWidget(self.time_budget_lbl)
+        self._update_time_control_label()
+
+        self.time_control_combo.currentIndexChanged.connect(
+            self._on_time_preset_changed
+        )
+        self.time_minutes_spin.valueChanged.connect(self._on_custom_time_changed)
+        self.time_increment_spin.valueChanged.connect(self._on_custom_time_changed)
 
         row = QHBoxLayout()
         self.fen_edit = QLineEdit()
@@ -266,6 +321,49 @@ class Control(QWidget):
         self.mouse_timer.timeout.connect(self.drag_guard.poll)
         self.mouse_timer.setInterval(20)
         self.mouse_timer.start()
+
+    def _update_time_control_label(self):
+        minutes = self.time_minutes_spin.value()
+        increment = self.time_increment_spin.value()
+        category = classify_time_control(minutes, increment)
+        self.time_type_label.setText(
+            f"Режим: {category} · контроль {minutes}+{increment}"
+        )
+
+    def _save_time_control(self):
+        CFG["time_control_minutes"] = self.time_minutes_spin.value()
+        CFG["time_control_increment_seconds"] = self.time_increment_spin.value()
+        self._update_time_control_label()
+        try:
+            save_config(BASE_DIR, CFG)
+        except (OSError, RuntimeError) as exc:
+            self.status.setText(f"Не удалось сохранить контроль времени: {exc}")
+
+    def _on_time_preset_changed(self, index):
+        if self._updating_time_controls:
+            return
+        preset = self.time_control_combo.itemData(index)
+        if preset is None:
+            self._update_time_control_label()
+            return
+        self._updating_time_controls = True
+        self.time_minutes_spin.setValue(int(preset[0]))
+        self.time_increment_spin.setValue(int(preset[1]))
+        self._updating_time_controls = False
+        self._save_time_control()
+
+    def _on_custom_time_changed(self, _value):
+        if self._updating_time_controls:
+            return
+        custom_index = self.time_control_combo.findData(None)
+        if self.time_control_combo.currentData() != (
+            self.time_minutes_spin.value(),
+            self.time_increment_spin.value(),
+        ):
+            self._updating_time_controls = True
+            self.time_control_combo.setCurrentIndex(custom_index)
+            self._updating_time_controls = False
+        self._save_time_control()
 
     def setup(self, overlay, worker, templates, capture_excluded=False):
         self.overlay = overlay
@@ -543,15 +641,18 @@ class Control(QWidget):
         self._resync(not self.my_color)
 
     def dynamic_time(self, board):
-        """Время на ход: единственный ход — мгновенно, дебют — минимум, остальное — на полную."""
-        lo, hi = CFG.get("min_think_ms", 1500), CFG.get("max_think_ms", 6000)
-        legal = board.legal_moves.count()
-        if legal == 1:
-            return 300
-        n = len(board.piece_map())
-        if board.fullmove_number <= 6 and n >= 28 and not board.is_check():
-            return int(lo)
-        return int(hi)
+        """Бюджет Stockfish зависит от контроля времени и сложности позиции."""
+        think_ms = calculate_think_time_ms(
+            board,
+            int(CFG.get("time_control_minutes", 5)),
+            int(CFG.get("time_control_increment_seconds", 0)),
+            max_think_ms=int(CFG.get("max_think_ms", 6000)),
+        )
+        if hasattr(self, "time_budget_lbl"):
+            self.time_budget_lbl.setText(
+                f"Лимит анализа этой позиции: {think_ms / 1000:.2f} сек."
+            )
+        return think_ms
 
     def analyze_manual(self):
         fen = self.fen_edit.text().strip()
