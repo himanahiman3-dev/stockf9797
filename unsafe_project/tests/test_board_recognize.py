@@ -11,7 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from board_recognize import (crop_board, detect_grid, load_templates,  # noqa: E402
                              recognize_board_report, verify_grid,
-                             classify_cell, _has_plausible_turn)
+                             classify_cell, _has_plausible_turn,
+                             _white_queen_dark_fallback)
 from board_render import TEMPLATES, render_board  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
@@ -143,6 +144,36 @@ class LowContrastPieceTests(unittest.TestCase):
         found, problems = recognize_board_report(image, TEMPLATE_SET, "white")
         self.assertIsNotNone(found, problems)
         self.assertEqual(found.board_fen(), board.board_fen())
+
+
+class WhiteQueenDarkFallbackTests(unittest.TestCase):
+    def test_accepts_the_observed_white_queen_score_on_a_dark_square(self):
+        # The user's real capture reported wq=55.2, second=58.6.
+        self.assertTrue(
+            _white_queen_dark_fallback("wq", 55.2, 3.4, (99, 136, 181))
+        )
+
+    def test_fallback_is_limited_to_white_queen_and_dark_background(self):
+        dark = (99, 136, 181)
+        light = (181, 217, 240)
+        self.assertFalse(_white_queen_dark_fallback("wk", 55.2, 3.4, dark))
+        self.assertFalse(_white_queen_dark_fallback("wq", 56.1, 3.4, dark))
+        self.assertFalse(_white_queen_dark_fallback("wq", 55.2, 2.9, dark))
+        self.assertFalse(_white_queen_dark_fallback("wq", 55.2, 3.4, light))
+
+    def test_other_templates_are_not_misclassified_as_white_queen_on_dark_squares(self):
+        dark = np.array([99, 136, 181], dtype=np.uint8)
+        for piece_name, template in TEMPLATE_SET.items():
+            rgba = cv2.resize(template, (64, 64), interpolation=cv2.INTER_AREA)
+            alpha = rgba[:, :, 3:4].astype(np.float32) / 255.0
+            background = np.broadcast_to(dark, (64, 64, 3)).astype(np.float32)
+            cell = (
+                rgba[:, :, :3].astype(np.float32) * alpha
+                + background * (1.0 - alpha)
+            ).astype(np.uint8)
+            found, _, _ = classify_cell(cell, TEMPLATE_SET)
+            with self.subTest(piece=piece_name):
+                self.assertEqual(found, piece_name)
 
 
 if __name__ == "__main__":
