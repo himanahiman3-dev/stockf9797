@@ -139,6 +139,7 @@ if QThread is not None:
             self._stop_event = threading.Event()
             self._latest = 0
             self._lock = threading.Lock()
+            self._new_game = False
 
         def submit(self, board: chess.Board, think_ms: int) -> None:
             """board — chess.Board С ИСТОРИЕЙ ХОДОВ (повторы и правило 50 ходов работают)."""
@@ -156,11 +157,11 @@ if QThread is not None:
                 pass
 
         def new_game(self) -> None:
-            self._new_game = True
+            with self._lock:
+                self._new_game = True
 
         def run(self) -> None:
             session = EngineSession(self.path, self.cfg)
-            self._new_game = False
             try:
                 session.start()
                 for warning in session.warnings:
@@ -172,8 +173,10 @@ if QThread is not None:
                         continue
                     if self._stop_event.is_set():
                         break
-                    if self._new_game:
+                    with self._lock:
+                        start_new_game = self._new_game
                         self._new_game = False
+                    if start_new_game:
                         session.new_game()
                     self._handle(session, board, think_ms, ticket)
             except Exception as exc:  # noqa: BLE001
