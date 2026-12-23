@@ -29,6 +29,10 @@ MIN_MARGIN = 12.0    # лучшая фигура должна быть заме�
 # Нужен также заметный отрыв от второй фигуры — сомнительные клетки всё равно отклоняются.
 FALLBACK_PIECE_ERR = 68.0
 FALLBACK_MIN_MARGIN = 24.0
+# Narrow exception for the reported weak white-queen match on dark squares.
+WQ_DARK_FALLBACK_ERR = 56.0
+WQ_DARK_FALLBACK_MARGIN = 3.0
+WQ_DARK_BACKGROUND_MAX = 185.0
 MIN_CELL, MAX_CELL = 24, 128
 
 CHESSCOM_PIECES = (
@@ -303,6 +307,21 @@ def extract_cell(img, x, y, cw, ch, n):
                           borderMode=cv2.BORDER_REPLICATE)
 
 
+def _white_queen_dark_fallback(best_name, best_error, margin, background_bgr):
+    """Accept only a close, otherwise ambiguous white-queen match on a dark square.
+
+    This narrowly handles the observed screen sample (wq=55.2, runner-up=58.6)
+    without lowering the confidence threshold for other pieces or light squares.
+    """
+    if best_name != "wq" or background_bgr is None:
+        return False
+    return (
+        float(np.mean(background_bgr)) < WQ_DARK_BACKGROUND_MAX
+        and float(best_error) <= WQ_DARK_FALLBACK_ERR
+        and float(margin) >= WQ_DARK_FALLBACK_MARGIN
+    )
+
+
 def classify_cell(cell_bgr, templates):
     """Возвращает (имя_фигуры | None, ошибка, пояснение). cell_bgr — квадратная клетка."""
     n = int(cell_bgr.shape[0])
@@ -327,8 +346,14 @@ def classify_cell(cell_bgr, templates):
         scores.append((err, name))
     scores.sort()
     best_err, best = scores[0]
-    second = scores[1][0] if len(scores) > 1 else 999.0
+    second, second_name = scores[1] if len(scores) > 1 else (999.0, "unknown")
     gap = second - best_err
+
+    # Узкое исключение: в реальном кадре белый ферзь на тёмной клетке дал
+    # 55.2 против 58.6 у второго шаблона. Принимаем его только по отдельному
+    # ограниченному порогу; остальные фигуры сохраняют исходные требования.
+    if (not looks_empty and _white_queen_dark_fallback(best, best_err, gap, bg)):
+        return best, best_err, 'piece (dark-square white-queen fallback)'
     # Даже если клетка похожа на пустую, разрешаем фигуру, когда шаблон
     # существенно лучше фоновой модели и уверенно выигрывает у остальных.
     if looks_empty:
@@ -349,7 +374,9 @@ def classify_cell(cell_bgr, templates):
         return best, best_err, 'piece'
     if looks_empty:
         return None, empty_err, 'empty'
-    return None, best_err, f'не опознана (лучшее {best} {best_err:.1f}, следующее {second:.1f})'
+    return None, best_err, (f'не опознана (лучшее {best} {best_err:.1f}, '
+                            f'следующее {second_name} {second:.1f}, '
+                            f'фон {float(np.mean(bg)):.1f})')
 
 
 def _square(row, col, orientation):
