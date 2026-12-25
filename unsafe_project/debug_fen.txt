@@ -1,0 +1,11 @@
+r3kb1r/pbpq1ppp/1pn5/4p3/8/2NPBN2/PPP2PPP/R2Q1RK1 w - - 0 1
+r . . . k b . r
+p b p q . p p p
+. p n . . . . .
+. . . . p . . .
+. . . . . . . .
+. . N P B N . .
+P P P . . P P P
+R . . Q . R K .
+TRACKED: r1b1kb1r/p1pq1ppp/1pn5/4p3/8/2NPBN2/PPP2PPP/R2QK2R b - - 1 6
+MOVES: f6e4 c3e4 d7d5 c4d5 d8d5 e4c3 d5d7 d2d3 b7b6 c1e3

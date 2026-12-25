@@ -1,0 +1,20 @@
+{
+  "stockfish_path": "stockfish19.exe",
+  "board_region": [
+    192,
+    171,
+    504,
+    504
+  ],
+  "orientation": "white",
+  "my_color": "white",
+  "templates_dir": "templates",
+  "min_think_ms": 1500,
+  "max_think_ms": 6000,
+  "auto_interval_ms": 500,
+  "opacity": 0.85,
+  "engine_threads": 0,
+  "engine_hash_mb": 512,
+  "time_control": "none",
+  "human_delay_ms": 700
+}

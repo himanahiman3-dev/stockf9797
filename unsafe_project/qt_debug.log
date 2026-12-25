@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "C:\Users\BEY\Desktop\unsafe_project\main_arrow.py", line 83, in <module>
+    class ArrowOverlay(QWidget):
+                       ^^^^^^^
+NameError: name 'QWidget' is not defined

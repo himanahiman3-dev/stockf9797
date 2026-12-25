@@ -1,0 +1,50 @@
+C:\Users\BEY\Desktop\unsafe_project\main_arrow.py:245: DeprecationWarning: mss.mss is deprecated and will be removed in a future release; use mss.MSS instead
+  self.sct = mss.mss()
+DEBUG:
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w - - 0 1
+r n b q k b n r
+p p p p p p p p
+. . . . . . . .
+. . . . . . . .
+. . . . P . . .
+. . . . . . . .
+P P P P . P P P
+R N B Q K B N R
+TRACKED: r2q3k/p1p4p/4B2p/3p4/3p2Q1/2N5/PPP3PP/R4K2 w - - 0 17
+MOVES: e2e4 e7e5 g1f3 f8c5 f3e5 c5f2 e1f2 f7f5 b1c3 g8f6 e4f5 d7d5 d2d4 e8g8 f1d3 b8c6 e5c6 b7c6 h1f1 c8f5 d3f5 f6g4 d1g4 c6c5 f2g1 c5d4 f5e6 g8h8 c1h6 f8f1 g1f1 g7h6
+DEBUG:
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w - - 0 1
+r n b q k b n r
+p p p p p p p p
+. . . . . . . .
+. . . . . . . .
+. . . . P . . .
+. . . . . . . .
+P P P P . P P P
+R N B Q K B N R
+TRACKED: r2q3k/p1p4p/4B2p/3p4/3p2Q1/2N5/PPP3PP/R4K2 w - - 0 17
+MOVES: e2e4 e7e5 g1f3 f8c5 f3e5 c5f2 e1f2 f7f5 b1c3 g8f6 e4f5 d7d5 d2d4 e8g8 f1d3 b8c6 e5c6 b7c6 h1f1 c8f5 d3f5 f6g4 d1g4 c6c5 f2g1 c5d4 f5e6 g8h8 c1h6 f8f1 g1f1 g7h6
+DEBUG:
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w - - 0 1
+r n b q k b n r
+p p p p p p p p
+. . . . . . . .
+. . . . . . . .
+. . . . P . . .
+. . . . . . . .
+P P P P . P P P
+R N B Q K B N R
+TRACKED: r2q3k/p1p4p/4B2p/3p4/3p2Q1/2N5/PPP3PP/R4K2 w - - 0 17
+MOVES: e2e4 e7e5 g1f3 f8c5 f3e5 c5f2 e1f2 f7f5 b1c3 g8f6 e4f5 d7d5 d2d4 e8g8 f1d3 b8c6 e5c6 b7c6 h1f1 c8f5 d3f5 f6g4 d1g4 c6c5 f2g1 c5d4 f5e6 g8h8 c1h6 f8f1 g1f1 g7h6
+DEBUG:
+r3kb1r/pbpq1ppp/1pn5/4p3/8/2NPBN2/PPP2PPP/R2Q1RK1 w - - 0 1
+r . . . k b . r
+p b p q . p p p
+. p n . . . . .
+. . . . p . . .
+. . . . . . . .
+. . N P B N . .
+P P P . . P P P
+R . . Q . R K .
+TRACKED: r1b1kb1r/p1pq1ppp/1pn5/4p3/8/2NPBN2/PPP2PPP/R2QK2R b - - 1 6
+MOVES: f6e4 c3e4 d7d5 c4d5 d8d5 e4c3 d5d7 d2d3 b7b6 c1e3
